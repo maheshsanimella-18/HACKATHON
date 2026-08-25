@@ -6,6 +6,7 @@ import re
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import uvicorn
@@ -14,6 +15,7 @@ from app.geo.database import get_all_defects, init_db as init_geo_db
 from app.mongo_store import store
 from app.auth import verify_password
 from app.email_alerts import alert_authority_via_email
+from app.email_alerts import send_authority_otp
 from app.geo.geo_dispatch import (
     get_coordinates_from_address,
     get_elevation_and_flood_risk,
@@ -21,6 +23,7 @@ from app.geo.geo_dispatch import (
     process_and_dispatch_defect,
     render_folium_map,
 )
+from app.geo.database import is_duplicate_complaint
 from app.vision.vision_engine import analyze_media
 
 app = FastAPI(
@@ -64,7 +67,12 @@ class DispatchRequest(BaseModel):
 class LoginRequest(BaseModel):
     role: str
     identifier: str
-    password: str
+    password: str = ""
+
+
+class OtpRequest(BaseModel):
+    challenge_id: str
+    otp: str
 
 
 class ComplaintStatusRequest(BaseModel):
@@ -73,6 +81,7 @@ class ComplaintStatusRequest(BaseModel):
 
 
 ACTIVE_TOKENS: dict[str, dict] = {}
+PENDING_OTPS: dict[str, dict] = {}
 
 
 def require_role(authorization: str | None, role: str) -> dict:
@@ -99,6 +108,7 @@ def build_email_draft(
     vision_result: dict,
     elevation: float,
     is_flood_prone: bool,
+    recipient: str = "urbanpulseai23@gmail.com",
 ) -> dict:
     """Create a reviewable municipal email from the analyzed report."""
 
@@ -129,7 +139,7 @@ UrbanPulse citizen report
         "body": body,
         "gmail_url": (
             "https://mail.google.com/mail/?view=cm&fs=1"
-            f"&su={quote(subject)}&body={quote(body)}"
+            f"&to={quote(recipient)}&su={quote(subject)}&body={quote(body)}"
         ),
     }
 
@@ -143,14 +153,17 @@ async def analyze_report_media(
     pincode: str = Form(default=""),
     severity: str = Form(default="High"),
     reporter_phone: str = Form(default=""),
+    reporter_email: str = Form(default=""),
 ):
     """Analyze uploaded evidence, resolve location via GPS/Geocoding, and return a reviewable email draft."""
 
     if not media.filename:
         raise HTTPException(status_code=400, detail="A photo or video is required.")
     pincode = pincode.strip()
-    if not re.fullmatch(r"\d{6}", pincode):
-        raise HTTPException(status_code=400, detail="Enter a valid 6-digit pincode.")
+    if not re.fullmatch(r"(?:\d{6}|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})", pincode, re.IGNORECASE):
+        raise HTTPException(status_code=400, detail="Enter a valid pincode or postcode.")
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", reporter_email.strip()):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
     if (latitude is None or longitude is None) and not manual_address.strip():
         raise HTTPException(
             status_code=400,
@@ -210,6 +223,25 @@ async def analyze_report_media(
         if authority is None or not authority.get("active", False):
             raise HTTPException(status_code=422, detail="No active authority is mapped to this pincode.")
 
+        existing = store.collection("complaints").find_one({
+            "pincode": pincode,
+            "latitude": latitude,
+            "longitude": longitude,
+        })
+        if existing is not None or is_duplicate_complaint(latitude, longitude, threshold_meters=15.0):
+            if existing is None:
+                existing = store.collection("complaints").find_one({
+                    "pincode": pincode,
+                    "latitude": latitude,
+                    "longitude": longitude,
+                })
+            
+            return {
+                "status": "ALREADY_REGISTERED",
+                "message": "This complaint is already registered.",
+                "complaint": complaint_payload(existing) if existing else {},
+            }
+
         # 4. Dispatch, Save to Database, and Update Folium Map
         dispatch_result = process_and_dispatch_defect(
             defect_type=defect_type,
@@ -234,6 +266,7 @@ async def analyze_report_media(
         complaint = {
             "complaint_id": store.next_complaint_id(),
             "reporter_phone": reporter_phone.strip(),
+            "reporter_email": reporter_email.strip(),
             "complaint_type": defect_type,
             "title": f"{defect_type} reported by citizen",
             "description": "AI-analyzed urban infrastructure complaint.",
@@ -298,14 +331,39 @@ def login(payload: LoginRequest):
     if role not in {"authority", "contractor"}:
         raise HTTPException(status_code=400, detail="Only authority or contractor login is supported.")
     collection = store.collection("authorities" if role == "authority" else "contractors")
-    account = collection.find_one(
-        {"username": payload.identifier} if role == "authority" else {"email": payload.identifier}
-    )
-    if account is None or not verify_password(payload.password, account.get("password_hash", "")):
+    if role == "authority":
+        account = collection.find_one({"username": payload.identifier})
+        if account is None:
+            account = collection.find_one({"email": payload.identifier})
+    else:
+        account = collection.find_one({"email": payload.identifier})
+    if account is None:
         raise HTTPException(status_code=401, detail="Invalid staff credentials.")
+    if role == "contractor" and not verify_password(payload.password, account.get("password_hash", "")):
+        raise HTTPException(status_code=401, detail="Invalid staff credentials.")
+    if role == "authority":
+        challenge_id = secrets.token_urlsafe(24)
+        otp = f"{secrets.randbelow(1_000_000):06d}"
+        if not send_authority_otp(account["email"], otp):
+            raise HTTPException(status_code=503, detail="OTP email could not be sent. Configure SMTP_USER and SMTP_PASSWORD.")
+        PENDING_OTPS[challenge_id] = {
+            "otp": otp, "expires_at": datetime.now(timezone.utc).timestamp() + 600,
+            "account_id": account.get("authority_id"), "role": role,
+        }
+        return {"otp_required": True, "challenge_id": challenge_id, "email": account["email"]}
     token = secrets.token_urlsafe(32)
-    ACTIVE_TOKENS[token] = {"role": role, "account_id": account.get("authority_id", account.get("contractor_id", account.get("email")))}
+    ACTIVE_TOKENS[token] = {"role": role, "account_id": account.get("contractor_id", account.get("email"))}
     return {"access_token": token, "role": role, "account_id": ACTIVE_TOKENS[token]["account_id"]}
+
+
+@app.post("/api/auth/verify-otp")
+def verify_authority_otp(payload: OtpRequest):
+    challenge = PENDING_OTPS.pop(payload.challenge_id, None)
+    if challenge is None or challenge["expires_at"] < datetime.now(timezone.utc).timestamp() or not secrets.compare_digest(challenge["otp"], payload.otp.strip()):
+        raise HTTPException(status_code=401, detail="Invalid or expired OTP.")
+    token = secrets.token_urlsafe(32)
+    ACTIVE_TOKENS[token] = {"role": challenge["role"], "account_id": challenge["account_id"]}
+    return {"access_token": token, "role": challenge["role"], "account_id": challenge["account_id"]}
 
 
 @app.get("/api/complaints/{complaint_id}")
@@ -319,9 +377,9 @@ def get_complaint_status(complaint_id: str, reporter_phone: str):
 
 @app.get("/api/pincodes/{pincode}")
 def lookup_pincode(pincode: str):
-    """Return the active authority mapped to a six-digit pincode."""
-    if not re.fullmatch(r"\d{6}", pincode.strip()):
-        raise HTTPException(status_code=400, detail="Pincode must contain exactly 6 digits.")
+    """Return the active authority mapped to an Indian pincode or UK postcode."""
+    if not re.fullmatch(r"(?:\d{6}|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})", pincode.strip(), re.IGNORECASE):
+        raise HTTPException(status_code=400, detail="Enter a valid pincode or postcode.")
     area = store.collection("pincode_areas").find_one({"pincode": pincode.strip()})
     if area is None or not area.get("active", False):
         raise HTTPException(status_code=404, detail="No active authority is mapped to this pincode.")
@@ -337,7 +395,7 @@ def authority_complaints(authorization: str | None = Header(default=None)):
 
 @app.patch("/api/authority/complaints/{complaint_id}")
 def update_complaint(
-    complaint_id: int,
+    complaint_id: str,
     payload: ComplaintStatusRequest,
     authorization: str | None = Header(default=None),
 ):
@@ -358,7 +416,7 @@ def update_complaint(
 
 @app.patch("/api/contractor/complaints/{complaint_id}")
 def contractor_update_complaint(
-    complaint_id: int,
+    complaint_id: str,
     payload: ComplaintStatusRequest,
     authorization: str | None = Header(default=None),
 ):
@@ -416,6 +474,13 @@ def generate_map():
     """Generates and returns the path to the updated Folium defect map."""
     map_file = render_folium_map("dispatch_map.html")
     return {"status": "success", "map_path": map_file}
+
+
+@app.get("/api/analysis/annotated-image")
+def annotated_analysis_image():
+    if not os.path.exists(os.path.join(os.getcwd(), "temp", "annotated_defect.jpg")):
+        raise HTTPException(status_code=404, detail="No analyzed image is available yet.")
+    return FileResponse(os.path.join(os.getcwd(), "temp", "annotated_defect.jpg"), media_type="image/jpeg")
 
 
 @app.get("/api/sample-db")

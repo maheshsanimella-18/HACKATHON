@@ -13,9 +13,9 @@ os.makedirs(TEMP_DIR, exist_ok=True)
 
 # Detection is deliberately conservative: a single weak/large box is not
 # enough to classify a video as containing a pothole.
-MIN_CONFIDENCE = 0.65
-MIN_BOX_AREA_RATIO = 0.002
-MAX_BOX_AREA_RATIO = 0.35
+MIN_CONFIDENCE = 0.35
+MIN_BOX_AREA_RATIO = 0.0005
+MAX_BOX_AREA_RATIO = 0.60
 MIN_VIDEO_HITS = 2
 VIDEO_SAMPLE_EVERY = 10
 
@@ -133,11 +133,19 @@ def apply_clahe(image):
 
 def process_frame(img):
     """Return a detection only when a box passes geometry and confidence checks."""
+    detections = detect_valid_detections(img)
+    if not detections:
+        return False, 0.0, None
+    best_detection = max(detections, key=lambda item: item[1])
+    return True, best_detection[1], best_detection[2]
+
+
+def detect_valid_detections(img):
+    """Return every accepted pothole detection as (confidence, score, box)."""
     h, w, _ = img.shape
     total_area = h * w
-    results = MODEL(img, conf=MIN_CONFIDENCE, verbose=False)[0]
-
-    defect_detected, max_severity, best_box = False, 0.0, None
+    results = MODEL(img, conf=MIN_CONFIDENCE, iou=0.45, max_det=20, verbose=False)[0]
+    detections = []
 
     for box in results.boxes:
         confidence = float(box.conf[0])
@@ -153,13 +161,9 @@ def process_frame(img):
         box_width = max(0, x2 - x1)
         box_height = max(0, y2 - y1)
         area_ratio = (box_width * box_height) / total_area
-        center_y = (y1 + y2) / 2
-
-        # Full-scene/background boxes are a common false positive. A pothole
-        # must be a localized object in the lower roadway portion of a frame.
+        # Ignore boxes that are effectively the whole image, but allow
+        # distant potholes near the horizon as well as close foreground ones.
         if not MIN_BOX_AREA_RATIO <= area_ratio <= MAX_BOX_AREA_RATIO:
-            continue
-        if center_y < h * 0.42 or y2 < h * 0.55:
             continue
 
         severity = min(
@@ -167,35 +171,21 @@ def process_frame(img):
             10.0,
         )
 
-        if not defect_detected or severity > max_severity:
-            defect_detected = True
-            max_severity = severity
-            best_box = (x1, y1, x2, y2)
+        detections.append((confidence, severity, (x1, y1, x2, y2)))
 
-    return defect_detected, max_severity, best_box
+    return detections
 
 
-def annotate_and_save(img, max_severity, best_box, output_path):
+def annotate_and_save(img, max_severity, best_box, output_path, boxes=None):
     """Draws the bounding box or a 'Clear Road' message and saves the image."""
     if best_box:
-        x1, y1, x2, y2 = best_box
-        if max_severity >= 7:
-            color, label = (0, 0, 255), f"SEVERE HAZARD: {max_severity}/10"
-        elif max_severity > 4:
-            color, label = (0, 165, 255), f"MODERATE: {max_severity}/10"
-        else:
-            color, label = (0, 255, 255), f"MINOR: {max_severity}/10"
-
-        cv2.rectangle(img, (x1, y1), (x2, y2), color, 3)
-        cv2.putText(
-            img,
-            label,
-            (x1, max(25, y1 - 10)),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.7,
-            color,
-            2,
-        )
+        visible_boxes = boxes or [(best_box, max_severity)]
+        for index, (box, score) in enumerate(visible_boxes, start=1):
+            x1, y1, x2, y2 = box
+            color = (0, 0, 255) if score >= 7 else (0, 165, 255) if score > 4 else (0, 255, 255)
+            label = f"POTHOLE {index}: {score}/10"
+            cv2.rectangle(img, (x1, y1), (x2, y2), color, 4)
+            cv2.putText(img, label, (x1, max(30, y1 - 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.85, color, 2)
     else:
         # If no defect is found, clearly state it on the image
         cv2.putText(img, "ROAD CLEAR: No Defects", (30, 50), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 3)
@@ -280,8 +270,11 @@ def analyze_media(file_path):
         img = cv2.imread(file_path)
         if img is None: return {"error": "Could not read image file"}
 
-        defect, severity, box = process_frame(img)
-        annotate_and_save(img, severity, box, annotated_path)
+        detections = detect_valid_detections(img)
+        defect = bool(detections)
+        _, severity, box = max(detections, key=lambda item: item[1], default=(0.0, 0.0, None))
+        boxes = [(detection[2], detection[1]) for detection in detections]
+        annotate_and_save(img, severity, box, annotated_path, boxes=boxes)
         lat, lon = extract_gps(file_path)
         estimate = estimate_pothole_severity(box, img.shape) if defect and box else None
 
@@ -289,6 +282,7 @@ def analyze_media(file_path):
             "defect_detected": defect,
             "defect_type": "Structural Defect" if defect else "None",
             "severity_score": severity if defect else 0,
+            "detection_count": len(detections),
             "severity_level": estimate["severity_level"] if estimate else None,
             "estimated_depth_cm": estimate["estimated_depth_cm"] if estimate else None,
             "email_report_string": estimate["email_report_string"] if estimate else None,
