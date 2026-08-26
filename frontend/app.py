@@ -160,6 +160,7 @@ def render_login_screen():
                         if login_result.get("otp_required"):
                             st.session_state["otp_challenge_id"] = login_result["challenge_id"]
                             st.session_state["otp_email"] = login_result["email"]
+                            st.session_state["otp_expires_at"] = login_result["expires_at"]
                             st.info(f"A 6-digit OTP was sent to {login_result['email']}.")
                         else:
                             st.session_state["user_role"] = "authority"
@@ -168,6 +169,28 @@ def render_login_screen():
                     elif response is not None:
                         st.error(response.json().get("detail", "Invalid authority credentials."))
             if st.session_state.get("otp_challenge_id"):
+                components.html(
+                    f"""
+                    <div id="otp-countdown" style="font: 600 18px sans-serif; color: #b45309; margin: 8px 0 12px;">
+                        OTP expires in 30:00
+                    </div>
+                    <script>
+                        const target = new Date({st.session_state["otp_expires_at"]!r}).getTime();
+                        const display = document.getElementById("otp-countdown");
+                        const updateCountdown = () => {{
+                            const remaining = Math.max(0, target - Date.now());
+                            const minutes = Math.floor(remaining / 60000);
+                            const seconds = Math.floor((remaining % 60000) / 1000);
+                            display.textContent = remaining > 0
+                                ? `OTP expires in ${{minutes}}:${{String(seconds).padStart(2, "0")}}`
+                                : "OTP expired. Request a new code.";
+                        }};
+                        updateCountdown();
+                        setInterval(updateCountdown, 1000);
+                    </script>
+                    """,
+                    height=48,
+                )
                 with st.form("authority_otp_form"):
                     st.caption(f"Enter the OTP sent to {st.session_state['otp_email']}")
                     otp = st.text_input("One-time password", max_chars=6, placeholder="123456")
@@ -181,6 +204,7 @@ def render_login_screen():
                             st.session_state["staff_session"] = response.json()
                             st.session_state.pop("otp_challenge_id", None)
                             st.session_state.pop("otp_email", None)
+                            st.session_state.pop("otp_expires_at", None)
                             st.rerun()
                         elif response is not None:
                             st.error(response.json().get("detail", "Invalid or expired OTP."))

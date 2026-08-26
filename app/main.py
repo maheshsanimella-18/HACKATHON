@@ -1,7 +1,7 @@
 import os
 import secrets
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import re
 from urllib.parse import quote
 
@@ -345,12 +345,21 @@ def login(payload: LoginRequest):
         challenge_id = secrets.token_urlsafe(24)
         otp = f"{secrets.randbelow(1_000_000):06d}"
         if not send_authority_otp(account["email"], otp):
-            raise HTTPException(status_code=503, detail="OTP email could not be sent. Configure SMTP_USER and SMTP_PASSWORD.")
+            raise HTTPException(
+                status_code=503,
+                detail="OTP email could not be sent. Add a Gmail App Password to SMTP_PASSWORD in .env and restart the backend.",
+            )
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
         PENDING_OTPS[challenge_id] = {
-            "otp": otp, "expires_at": datetime.now(timezone.utc).timestamp() + 600,
+            "otp": otp, "expires_at": expires_at.timestamp(),
             "account_id": account.get("authority_id"), "role": role,
         }
-        return {"otp_required": True, "challenge_id": challenge_id, "email": account["email"]}
+        return {
+            "otp_required": True,
+            "challenge_id": challenge_id,
+            "email": account["email"],
+            "expires_at": expires_at.isoformat(),
+        }
     token = secrets.token_urlsafe(32)
     ACTIVE_TOKENS[token] = {"role": role, "account_id": account.get("contractor_id", account.get("email"))}
     return {"access_token": token, "role": role, "account_id": ACTIVE_TOKENS[token]["account_id"]}

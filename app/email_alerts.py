@@ -47,7 +47,7 @@ def alert_authority_via_email(complaint_data: dict, authority_email: str) -> boo
 
     smtp_server = os.getenv("SMTP_HOST", "smtp.gmail.com")
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    smtp_username = os.getenv("SMTP_USER") or os.getenv("APP_EMAIL", "")
+    smtp_username = os.getenv("SMTP_USER") or os.getenv("SMTP_EMAIL") or os.getenv("APP_EMAIL", "")
     smtp_password = os.getenv("SMTP_PASSWORD", "")
     smtp_from = os.getenv("SMTP_FROM", smtp_username)
 
@@ -99,22 +99,24 @@ def send_authority_otp(recipient: str, otp: str) -> bool:
     """Send a one-time authority login code through the configured Gmail account."""
     smtp_server = os.getenv("SMTP_HOST", "smtp.gmail.com")
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    smtp_username = os.getenv("SMTP_USER") or os.getenv("APP_EMAIL", "")
+    smtp_username = os.getenv("SMTP_USER") or os.getenv("SMTP_EMAIL") or os.getenv("APP_EMAIL", "")
     smtp_password = os.getenv("SMTP_PASSWORD", "")
     smtp_from = os.getenv("SMTP_FROM", smtp_username)
     if not smtp_username or not smtp_password:
+        print("[OTP EMAIL ERROR] SMTP_USER and SMTP_PASSWORD must be configured.")
         return False
 
     message = EmailMessage()
     message["Subject"] = "UrbanPulse authority login verification code"
-    message["From"] = formataddr(("UrbanPulse AI", smtp_from))
+    message["From"] = smtp_from if "<" in smtp_from else formataddr(("UrbanPulse AI", smtp_from))
     message["To"] = recipient
-    message.set_content(f"Your UrbanPulse authority login OTP is {otp}. It expires in 10 minutes.")
+    message.set_content(f"Your UrbanPulse authority login OTP is {otp}. It expires in 30 minutes.")
     try:
         with smtplib.SMTP(smtp_server, smtp_port) as server:
             server.starttls()
             server.login(smtp_username, smtp_password)
             server.send_message(message)
         return True
-    except Exception:
+    except Exception as error:
+        print(f"[OTP EMAIL ERROR] {error}")
         return False
