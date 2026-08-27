@@ -84,6 +84,17 @@ ACTIVE_TOKENS: dict[str, dict] = {}
 PENDING_OTPS: dict[str, dict] = {}
 
 
+def active_otp_for_email(email: str) -> tuple[str, dict] | None:
+    """Return the current valid challenge for an email, removing expired ones."""
+    now = datetime.now(timezone.utc).timestamp()
+    for challenge_id, challenge in list(PENDING_OTPS.items()):
+        if challenge["expires_at"] <= now:
+            PENDING_OTPS.pop(challenge_id, None)
+        elif challenge.get("email") == email:
+            return challenge_id, challenge
+    return None
+
+
 def require_role(authorization: str | None, role: str) -> dict:
     token = authorization.removeprefix("Bearer ").strip() if authorization else ""
     session = ACTIVE_TOKENS.get(token)
@@ -342,6 +353,16 @@ def login(payload: LoginRequest):
     if role == "contractor" and not verify_password(payload.password, account.get("password_hash", "")):
         raise HTTPException(status_code=401, detail="Invalid staff credentials.")
     if role == "authority":
+        existing_challenge = active_otp_for_email(account["email"])
+        if existing_challenge is not None:
+            challenge_id, challenge = existing_challenge
+            return {
+                "otp_required": True,
+                "challenge_id": challenge_id,
+                "email": account["email"],
+                "expires_at": datetime.fromtimestamp(challenge["expires_at"], timezone.utc).isoformat(),
+                "already_sent": True,
+            }
         challenge_id = secrets.token_urlsafe(24)
         otp = f"{secrets.randbelow(1_000_000):06d}"
         if not send_authority_otp(account["email"], otp):
@@ -352,7 +373,7 @@ def login(payload: LoginRequest):
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
         PENDING_OTPS[challenge_id] = {
             "otp": otp, "expires_at": expires_at.timestamp(),
-            "account_id": account.get("authority_id"), "role": role,
+            "account_id": account.get("authority_id"), "role": role, "email": account["email"],
         }
         return {
             "otp_required": True,

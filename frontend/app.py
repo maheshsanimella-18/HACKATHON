@@ -15,15 +15,263 @@ VIDEO_TYPES = {"mp4"}
 # 1. Page Configuration
 st.set_page_config(page_title="UrbanPulse AI", page_icon="🏙️", layout="wide", initial_sidebar_state="expanded")
 
-# 2. Minimal CSS (Animations only, NO color overrides to prevent theme bugs)
+# 2. App styling
 st.markdown("""
 <style>
+    :root {
+        --up-ink: #151515;
+        --up-muted: #5b6068;
+        --up-teal: #151515;
+        --up-coral: #c45b3c;
+        --up-sky: #fff4ec;
+        --up-line: #dedbd7;
+    }
     @keyframes fadeIn {
         from { opacity: 0; transform: translateY(15px); }
         to { opacity: 1; transform: translateY(0); }
     }
+    @keyframes heroBreath {
+        0%, 100% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+    }
+    @keyframes driftIn {
+        from { opacity: 0; transform: translateY(24px) scale(.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
     .animated-element {
         animation: fadeIn 0.5s ease-out forwards;
+    }
+    .landing-shell {
+        padding: 1.2rem 0 2rem;
+        color: var(--up-ink);
+        background-image: linear-gradient(rgba(21,21,21,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(21,21,21,.055) 1px, transparent 1px);
+        background-size: 32px 32px;
+    }
+    .landing-hero {
+        position: relative;
+        overflow: hidden;
+        min-height: 430px;
+        padding: clamp(2rem, 6vw, 5.5rem);
+        border-radius: 22px;
+        background: linear-gradient(120deg, #111111 0%, #292929 55%, #a94f36 100%);
+        background-size: 180% 180%;
+        color: white;
+        box-shadow: 0 18px 45px rgba(21, 21, 21, 0.18);
+        animation: heroBreath 14s ease-in-out infinite;
+    }
+    .landing-hero:after {
+        content: "";
+        position: absolute;
+        width: 390px;
+        height: 390px;
+        right: -90px;
+        top: -120px;
+        border: 1px solid rgba(255,255,255,.24);
+        border-radius: 50%;
+        box-shadow: 0 0 0 38px rgba(255,255,255,.07), 0 0 0 76px rgba(255,255,255,.045);
+    }
+    .landing-kicker {
+        position: relative;
+        z-index: 1;
+        margin-bottom: 1rem;
+        color: #ffe0cc;
+        font-size: .78rem;
+        font-weight: 800;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
+    .landing-hero h1 {
+        position: relative;
+        z-index: 1;
+        max-width: 730px;
+        margin: 0;
+        color: white;
+        font-size: clamp(2.6rem, 6vw, 5.4rem);
+        line-height: .98;
+        letter-spacing: -.04em;
+    }
+    .landing-hero p {
+        position: relative;
+        z-index: 1;
+        max-width: 650px;
+        margin: 1.5rem 0 0;
+        color: #f8eee8;
+        font-size: 1.08rem;
+        line-height: 1.65;
+        transition: color .35s ease, transform .35s ease;
+    }
+    .landing-hero p:hover {
+        color: #ffffff;
+        transform: translateX(8px);
+    }
+    .landing-section {
+        padding: 4rem 0 1rem;
+    }
+    .landing-section h2 {
+        margin-bottom: .55rem;
+        color: var(--up-ink);
+        font-size: clamp(1.8rem, 3vw, 2.65rem);
+        letter-spacing: -.03em;
+        transition: color .35s ease, letter-spacing .35s ease, transform .35s ease;
+    }
+    .landing-section h2:hover {
+        color: var(--up-coral);
+        letter-spacing: .01em;
+        transform: translateX(6px);
+    }
+    .landing-section-intro {
+        max-width: 690px;
+        margin-bottom: 1.7rem;
+        color: var(--up-muted);
+        font-size: 1.02rem;
+        line-height: 1.65;
+        transition: color .35s ease, transform .35s ease;
+    }
+    .landing-section-intro:hover {
+        color: var(--up-ink);
+        transform: translateX(5px);
+    }
+    .landing-card {
+        height: 100%;
+        padding: 1.5rem;
+        border: 1px solid var(--up-line);
+        border-radius: 12px;
+        background: rgba(255,255,255,.74);
+        transition: transform .3s cubic-bezier(.2,.8,.2,1), box-shadow .3s ease, border-color .3s ease, background .3s ease;
+    }
+    .landing-card:hover {
+        transform: translateY(-7px) scale(1.015);
+        border-color: var(--up-ink);
+        box-shadow: 0 14px 30px rgba(21,21,21,.14);
+    }
+    .landing-card h3 {
+        margin: .7rem 0 .4rem;
+        color: var(--up-ink);
+        font-size: 1.15rem;
+    }
+    .landing-card p {
+        margin: 0;
+        color: var(--up-muted);
+        line-height: 1.55;
+        transition: color .35s ease, transform .35s ease;
+    }
+    .landing-card:hover p {
+        color: var(--up-ink);
+        transform: translateX(3px);
+    }
+    .landing-icon {
+        display: inline-grid;
+        width: 2.45rem;
+        height: 2.45rem;
+        place-items: center;
+        border-radius: 9px;
+        background: var(--up-sky);
+        color: var(--up-teal);
+        font-size: 1.25rem;
+    }
+    .landing-step {
+        color: var(--up-coral);
+        font-size: .78rem;
+        font-weight: 800;
+        letter-spacing: .1em;
+        transition: letter-spacing .35s ease, color .35s ease;
+    }
+    .landing-card:hover .landing-step {
+        color: var(--up-ink);
+        letter-spacing: .22em;
+    }
+    .landing-finale {
+        margin-top: 4rem;
+        padding: 2.5rem 2rem 3rem;
+        border-top: 1px solid var(--up-line);
+        text-align: center;
+    }
+    .landing-finale p {
+        color: var(--up-muted);
+    }
+    .landing-availability {
+        display: grid;
+        grid-template-columns: 1.25fr .75fr;
+        gap: 1.5rem;
+        align-items: stretch;
+        margin-top: 1.5rem;
+    }
+    .landing-availability-copy {
+        padding: 1.8rem;
+        border-left: 4px solid var(--up-coral);
+        background: rgba(255,255,255,.72);
+    }
+    .landing-availability-copy h3 { margin-top: 0; color: var(--up-ink); }
+    .landing-availability-copy p { color: var(--up-muted); line-height: 1.6; }
+    .landing-availability-copy p { transition: color .35s ease, transform .35s ease; }
+    .landing-availability-copy p:hover { color: var(--up-ink); transform: translateX(5px); }
+    .landing-metrics {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: .75rem;
+    }
+    .landing-metric {
+        padding: 1.15rem;
+        border: 1px solid var(--up-line);
+        background: rgba(231,246,247,.75);
+        transition: transform .25s ease, background .25s ease, border-color .25s ease;
+    }
+    .landing-metric:hover {
+        transform: translateY(-4px) rotate(-1deg);
+        border-color: var(--up-ink);
+        background: var(--up-sky);
+    }
+    .landing-metric strong { display: block; color: var(--up-ink); font-size: 1.55rem; }
+    .landing-metric span { color: var(--up-muted); font-size: .85rem; }
+    .landing-theme-note {
+        margin-top: 2rem;
+        color: var(--up-muted);
+        font-size: .82rem;
+        text-align: center;
+    }
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --up-ink: #effcf9;
+            --up-muted: #a7c2c0;
+            --up-teal: #6fe0d0;
+            --up-coral: #ffae73;
+            --up-sky: #163536;
+            --up-line: #315452;
+        }
+        .landing-shell {
+            background-color: #081c20;
+            background-image: radial-gradient(circle at 85% 8%, rgba(76,191,177,.17), transparent 24rem), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+            background-size: auto, 56px 56px;
+        }
+        .landing-hero {
+            min-height: 520px;
+            border-radius: 4px;
+            background: #102e32;
+            border: 1px solid #3b6864;
+            box-shadow: 0 24px 80px rgba(0,0,0,.32);
+        }
+        .landing-hero:after { right: 8%; top: 12%; width: 300px; height: 300px; border-color: rgba(111,224,208,.35); box-shadow: 0 0 0 52px rgba(111,224,208,.06), 0 0 0 104px rgba(111,224,208,.035); }
+        .landing-hero h1 { max-width: 590px; font-size: clamp(2.8rem, 6vw, 5.8rem); }
+        .landing-hero p { color: #c9efea; }
+        .landing-card, .landing-availability-copy { border-radius: 4px; background: rgba(16,46,50,.84); }
+        .landing-availability-copy { background: rgba(16,46,50,.84); }
+        .landing-metric { border-radius: 4px; background: rgba(22,53,54,.84); }
+        .landing-finale { border-top-color: var(--up-line); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+            animation-duration: .01ms !important;
+            animation-iteration-count: 1 !important;
+            scroll-behavior: auto !important;
+            transition-duration: .01ms !important;
+        }
+    }
+    @media (max-width: 700px) {
+        .landing-hero { min-height: 390px; padding: 2rem 1.4rem; }
+        .landing-hero:after { right: -190px; }
+        .landing-section { padding-top: 2.8rem; }
+        .landing-availability { grid-template-columns: 1fr; }
+        .landing-metrics { grid-template-columns: repeat(2, 1fr); }
     }
 </style>
 """, unsafe_allow_html=True)
@@ -127,11 +375,95 @@ def api_request(method, path, **kwargs):
 # --- Session Management ---
 if "user_role" not in st.session_state:
     st.session_state["user_role"] = None
+if "show_landing" not in st.session_state:
+    st.session_state["show_landing"] = True
+
+
+# --- Public Landing Page ---
+def render_landing_page():
+    st.markdown("""
+    <main class="landing-shell animated-element">
+        <section class="landing-hero">
+            <div class="landing-kicker">UrbanPulse AI / Civic infrastructure intelligence</div>
+            <h1>Safer streets start with one clear signal.</h1>
+            <p>UrbanPulse AI turns everyday road observations into verified, location-aware action. Citizens report what they see, while municipal teams get the intelligence to respond faster.</p>
+        </section>
+        <section class="landing-section">
+            <h2>From street-level evidence to city-level action.</h2>
+            <p class="landing-section-intro">A connected workflow for potholes, structural road defects, and micro-flooding. Every report becomes useful data for the people responsible for keeping the city moving.</p>
+        </section>
+    </main>
+    """, unsafe_allow_html=True)
+
+    feature_columns = st.columns(3, gap="medium")
+    feature_cards = [
+        ("01", "See the problem", "Upload a photo or video with location details. AI vision identifies road damage and estimates its severity."),
+        ("02", "Understand the risk", "Reports are geocoded, compared with nearby complaints, and connected to local infrastructure context."),
+        ("03", "Move to resolution", "Authorities review prioritized reports, assign work, and keep a reliable record of progress."),
+    ]
+    for column, (number, title, description) in zip(feature_columns, feature_cards):
+        with column:
+            st.markdown(f"<article class='landing-card'><div class='landing-step'>{number}</div><h3>{title}</h3><p>{description}</p></article>", unsafe_allow_html=True)
+
+    st.markdown("""
+    <section class="landing-section">
+        <h2>One platform, two ways to make an impact.</h2>
+        <p class="landing-section-intro">A simple public reporting experience meets a focused operations workspace, so information travels from the road to the response team without getting lost.</p>
+    </section>
+    """, unsafe_allow_html=True)
+
+    portal_columns = st.columns(2, gap="large")
+    portal_cards = [
+        ("👤", "For citizens", "Report a road issue in minutes, attach evidence, share your location, and track the complaint as it moves through the response lifecycle."),
+        ("🏢", "For authorities", "Review AI-assisted severity scores, see reports on a live map, reduce duplicate work, dispatch contractors, and monitor citywide trends."),
+    ]
+    for column, (icon, title, description) in zip(portal_columns, portal_cards):
+        with column:
+            st.markdown(f"<article class='landing-card'><span class='landing-icon'>{icon}</span><h3>{title}</h3><p>{description}</p></article>", unsafe_allow_html=True)
+
+    st.markdown("""
+    <section class="landing-section">
+        <h2>Built for the places that keep a city moving.</h2>
+        <p class="landing-section-intro">UrbanPulse is designed for municipal corporations, ward offices, road agencies, and field contractors. Start with one locality, then expand across every service area your government manages.</p>
+        <div class="landing-availability">
+            <div class="landing-availability-copy">
+                <h3>Designed for local government workflows</h3>
+                <p>Local reports are routed with pincode and location intelligence, grouped to prevent duplicate dispatches, and prioritized by severity. Supervisors get a shared operational picture while citizens get a clear way to follow progress.</p>
+                <p>Useful anywhere teams manage public roads, drainage-related hazards, and neighborhood infrastructure, from a single ward to a growing city network.</p>
+            </div>
+            <div class="landing-metrics">
+                <div class="landing-metric"><strong>AI</strong><span>Vision-assisted triage</span></div>
+                <div class="landing-metric"><strong>GIS</strong><span>Location-aware routing</span></div>
+                <div class="landing-metric"><strong>15m</strong><span>Duplicate report radius</span></div>
+                <div class="landing-metric"><strong>24/7</strong><span>Citizen reporting channel</span></div>
+            </div>
+        </div>
+    </section>
+    """, unsafe_allow_html=True)
+
+    st.markdown("""
+    <section class="landing-finale">
+        <h2>Ready to make the next report count?</h2>
+        <p>Choose your portal and help turn better information into better streets.</p>
+    </section>
+    """, unsafe_allow_html=True)
+    if st.button("Continue to UrbanPulse", type="primary", use_container_width=True, key="enter_platform"):
+        st.session_state["show_landing"] = False
+        st.rerun()
+    st.markdown("<div class='landing-theme-note'>UrbanPulse adapts its visual experience to your device theme.</div>", unsafe_allow_html=True)
+
+
+if st.session_state["user_role"] is None and st.session_state["show_landing"]:
+    render_landing_page()
+    st.stop()
 
 
 # --- Login Screen ---
 def render_login_screen():
     st.markdown("<div class='animated-element'>", unsafe_allow_html=True)
+    if st.button("← Back to introduction", key="back_to_landing"):
+        st.session_state["show_landing"] = True
+        st.rerun()
     st.title("Build Safer Streets, Together")
     st.markdown("Select your portal to continue.")
     
@@ -161,7 +493,10 @@ def render_login_screen():
                             st.session_state["otp_challenge_id"] = login_result["challenge_id"]
                             st.session_state["otp_email"] = login_result["email"]
                             st.session_state["otp_expires_at"] = login_result["expires_at"]
-                            st.info(f"A 6-digit OTP was sent to {login_result['email']}.")
+                            if login_result.get("already_sent"):
+                                st.info(f"The existing OTP sent to {login_result['email']} is still valid. Use that code.")
+                            else:
+                                st.info(f"A 6-digit OTP was sent to {login_result['email']}.")
                         else:
                             st.session_state["user_role"] = "authority"
                             st.session_state["staff_session"] = login_result
