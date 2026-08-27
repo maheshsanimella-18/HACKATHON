@@ -101,6 +101,23 @@ class MongoStore:
             ("530016", "Seethammadhara", "16", "Visakhapatnam", "Visakhapatnam", "Andhra Pradesh", "Greater Visakhapatnam Municipal Corporation"),
             ("517501", "Tirupati Central", "1", "Tirupati", "Tirupati", "Andhra Pradesh", "Tirupati Municipal Corporation"),
             ("524003", "Gandhi Nagar", "3", "Nellore", "SPSR Nellore", "Andhra Pradesh", "Nellore Municipal Corporation"),
+            # GUNTUR
+            ("522001", "Guntur Central", "1", "Guntur", "Guntur", "Andhra Pradesh", "Guntur Municipal Corporation"),
+            ("522002", "Arundelpet", "2", "Guntur", "Guntur", "Andhra Pradesh", "Guntur Municipal Corporation"),
+            ("522003", "Brodipet", "3", "Guntur", "Guntur", "Andhra Pradesh", "Guntur Municipal Corporation"),
+            ("522004", "Nallapadu", "4", "Guntur", "Guntur", "Andhra Pradesh", "Guntur Municipal Corporation"),
+            ("522006", "Lalapet", "6", "Guntur", "Guntur", "Andhra Pradesh", "Guntur Municipal Corporation"),
+            ("522007", "Nagarampalem", "7", "Guntur", "Guntur", "Andhra Pradesh", "Guntur Municipal Corporation"),
+            ("522034", "Gorantla", "34", "Guntur", "Guntur", "Andhra Pradesh", "Guntur Municipal Corporation"),
+            # PALNADU
+            ("522403", "Sattenapalle", "1", "Sattenapalle", "Palnadu", "Andhra Pradesh", "Palnadu District Administration"),
+            ("522413", "Piduguralla", "2", "Piduguralla", "Palnadu", "Andhra Pradesh", "Palnadu District Administration"),
+            ("522414", "Dachepalle", "3", "Dachepalle", "Palnadu", "Andhra Pradesh", "Palnadu District Administration"),
+            ("522415", "Gurazala", "4", "Gurazala", "Palnadu", "Andhra Pradesh", "Palnadu District Administration"),
+            ("522426", "Macherla", "5", "Macherla", "Palnadu", "Andhra Pradesh", "Palnadu District Administration"),
+            ("522601", "Narasaraopet", "6", "Narasaraopet", "Palnadu", "Andhra Pradesh", "Palnadu District Administration"),
+            ("522616", "Chilakaluripet", "7", "Chilakaluripet", "Palnadu", "Andhra Pradesh", "Palnadu District Administration"),
+            ("522647", "Vinukonda", "8", "Vinukonda", "Palnadu", "Andhra Pradesh", "Palnadu District Administration"),
             #BAPATLA
             ("522101", "Bapatla", "1", "Bapatla", "Bapatla", "Andhra Pradesh", "Bapatla District Administration"),
             ("522102", "Bapatla Engineering College", "2", "Bapatla", "Bapatla", "Andhra Pradesh", "Bapatla District Administration"),

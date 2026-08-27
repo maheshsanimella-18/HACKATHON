@@ -8,7 +8,7 @@ import streamlit.components.v1 as components
 from streamlit_geolocation import streamlit_geolocation
 from PIL import Image
 
-BACKEND_BASE_URL = "http://127.0.0.1:8000"
+BACKEND_BASE_URL = os.getenv("BACKEND_BASE_URL", "http://127.0.0.1:8001").rstrip("/")
 MEDIA_TYPES = ["jpg", "jpeg", "png", "webp", "mp4"]
 VIDEO_TYPES = {"mp4"}
 
