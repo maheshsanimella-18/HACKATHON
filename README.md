@@ -56,7 +56,7 @@ streamlit run frontend/app.py --server.port 8501
 
 Open the dashboard at `http://127.0.0.1:8501/`. The API runs at `http://127.0.0.1:8001/`.
 
-Set `MONGO_URI` and optionally `MONGO_DATABASE` before production use. When `MONGO_URI` is empty or unavailable, the app uses an in-memory demo store so the hackathon flow remains runnable without silently creating a SQLite database. The seed data includes one authority, one pincode mapping (`520010`), one contractor, and one trackable complaint (`CMP-2026-00001`). Demo authority access is `city_ops` / `urbanpulse-demo`; replace seeded credentials before deployment.
+Set `MONGO_URI` and optionally `MONGO_DATABASE` before production use. When `MONGO_URI` is empty or unavailable, the app uses an in-memory demo store so the hackathon flow remains runnable without silently creating a SQLite database. Startup seeds four regional authority accounts and maps every pincode in `pincode_areas` by district or state: `vu.241fa04a61@gmail.com` covers Palnadu, Bapatla, Madhya Pradesh, and Tamil Nadu; `vu241fa04658@gmail.com` covers Krishna, Guntur, and NTR; `lakshmiganeshdarimadugu24@gmail.com` covers SPSR Nellore, Tirupati, Kerala, and United Kingdom; and `gajavallirukesh2227@gmail.com` covers West Bengal, Karnataka, and Visakhapatnam. The master account `urbanpulseai23@gmail.com` can view all complaints. A complaint email is sent only to the authority mapped to its submitted pincode. Authority login uses the seeded email as the identifier and `hackathon@123` for the account password before OTP verification; replace seeded credentials before deployment.
 
 ## 🤝 Team 4
 

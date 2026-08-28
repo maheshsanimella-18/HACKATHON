@@ -12,7 +12,7 @@ from pydantic import BaseModel
 import uvicorn
 
 from app.geo.database import get_all_defects, init_db as init_geo_db
-from app.mongo_store import store
+from app.mongo_store import AUTHORITY_REGIONS, store
 from app.auth import verify_password
 from app.email_alerts import alert_authority_via_email
 from app.email_alerts import send_authority_otp
@@ -119,7 +119,7 @@ def build_email_draft(
     vision_result: dict,
     elevation: float,
     is_flood_prone: bool,
-    recipient: str = "urbanpulseai23@gmail.com",
+    recipient: str,
 ) -> dict:
     """Create a reviewable municipal email from the analyzed report."""
 
@@ -271,6 +271,7 @@ async def analyze_report_media(
             {**vision_result, "confidence": confidence},
             elevation,
             is_flood_prone,
+            recipient=authority["authority_email"],
         )
         # Render updated HTML map
         render_folium_map("dispatch_map.html")
@@ -419,7 +420,23 @@ def lookup_pincode(pincode: str):
 @app.get("/api/authority/complaints")
 def authority_complaints(authorization: str | None = Header(default=None)):
     session = require_role(authorization, "authority")
-    complaints = store.collection("complaints").find(sort=[("created_at", -1)])
+    authority = store.collection("authorities").find_one(
+        {"authority_id": session["account_id"]}
+    )
+    logged_in_email = authority.get("email", "").strip().lower() if authority else ""
+    allowed_regions = AUTHORITY_REGIONS.get(logged_in_email)
+    if logged_in_email == "urbanpulseai23@gmail.com":
+        complaints_query = {}
+    else:
+        complaints_query = {
+            "$or": [
+                {"district": {"$in": allowed_regions or []}},
+                {"state": {"$in": allowed_regions or []}},
+            ]
+        }
+    complaints = store.collection("complaints").find(
+        complaints_query, sort=[("created_at", -1)]
+    )
     return {"authority_id": session["account_id"], "complaints": [complaint_payload(item) for item in complaints]}
 
 
@@ -431,7 +448,7 @@ def update_complaint(
 ):
     session = require_role(authorization, "authority")
     complaint = store.collection("complaints").find_one({"complaint_id": complaint_id})
-    if complaint is None:
+    if complaint is None or complaint.get("authority_id") != session["account_id"]:
         raise HTTPException(status_code=404, detail="Complaint not found.")
     complaint["status"] = payload.status
     complaint["authority_id"] = session["account_id"]

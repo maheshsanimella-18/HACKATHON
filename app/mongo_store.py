@@ -15,6 +15,20 @@ load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"))
 MONGO_URI = os.getenv("MONGO_URI", "")
 MONGO_DATABASE = os.getenv("MONGO_DATABASE", "urbanpulse")
 
+AUTHORITY_ROUTING = (
+    ("TEAM001", "UrbanPulse Regional Authority 2", "vu.241fa04a61@gmail.com"),
+    ("TEAM002", "UrbanPulse Regional Authority 3", "vu241fa04658@gmail.com"),
+    ("TEAM003", "UrbanPulse Regional Authority 4", "lakshmiganeshdarimadugu24@gmail.com"),
+    ("TEAM004", "UrbanPulse Regional Authority 5", "gajavallirukesh2227@gmail.com"),
+)
+AUTHORITY_REGIONS = {
+    "urbanpulseai23@gmail.com": None,
+    "vu.241fa04a61@gmail.com": ["Palnadu", "Bapatla", "Madhya Pradesh", "Tamil Nadu"],
+    "vu241fa04658@gmail.com": ["Krishna", "Guntur", "NTR"],
+    "lakshmiganeshdarimadugu24@gmail.com": ["SPSR Nellore", "Tirupati", "Kerala", "United Kingdom"],
+    "gajavallirukesh2227@gmail.com": ["West Bengal", "Karnataka", "Visakhapatnam"],
+}
+
 
 class MongoStore:
     """Single MongoDB repository for authorities, pincode routing, complaints, and GIS defects."""
@@ -72,23 +86,20 @@ class MongoStore:
                 "email": "contact@metrofix.com", "phone": "+15551234567",
                 "password_hash": hash_password("urbanpulse-contractor"), "active": True,
             })
-        authority_users = [
-            "urbanpulseai23@gmail.com",
-            "maddulajayanth517@gmail.com",
-            "lakshmiganeshdarimadugu24@gmail.com",
-            "vu.241fa04a61@gmail.com",
-            "gajavallirukesh2227@gmail.com",
-        ]
-        for index, email in enumerate(authority_users, start=1):
-            if not authorities.find_one({"email": email}):
-                authorities.insert_one({
-                    "authority_id": f"AUTH{index:03d}",
-                    "authority_name": "UrbanPulse Municipal Authority",
-                    "department": "Roads & Engineering", "email": email,
-                    "username": email, "password_hash": hash_password("hackathon@123"),
-                    "active": True, "created_at": datetime.now(timezone.utc),
-                    "updated_at": datetime.now(timezone.utc),
-                })
+        for index, (_, authority_name, email) in enumerate(AUTHORITY_ROUTING, start=1):
+            account = authorities.find_one({"email": email})
+            authority_record = {
+                "authority_id": AUTHORITY_ROUTING[index - 1][0],
+                "authority_name": authority_name,
+                "department": "Roads & Engineering", "email": email,
+                "username": email, "password_hash": hash_password("hackathon@123"),
+                "active": True, "updated_at": datetime.now(timezone.utc),
+            }
+            if account:
+                authorities.find_one_and_update({"email": email}, {"$set": authority_record})
+            else:
+                authority_record["created_at"] = datetime.now(timezone.utc)
+                authorities.insert_one(authority_record)
         areas = self.collection("pincode_areas")
         area_seed = [
             ("520010", "Benz Circle", "12", "Vijayawada", "NTR", "Andhra Pradesh", "Vijayawada Municipal Corporation"),
@@ -362,16 +373,54 @@ class MongoStore:
                     ]
         area_seed.extend(krishna_area_seed)
         for pincode, area, ward_number, city, district, state, authority_name in area_seed:
-            if not areas.find_one({"pincode": pincode}):
-                areas.insert_one({
-                    "pincode": pincode, "area": area, "ward_number": ward_number,
-                    "city": city, "district": district, "state": state,
-                    "authority_id": "AUTH001", "authority_name": authority_name,
-                    "department": "Roads & Engineering", "authority_email": "urbanpulseai23@gmail.com",
-                    "active": True,
-                })
+            area_record = {
+                "pincode": pincode, "area": area, "ward_number": ward_number,
+                "city": city, "district": district, "state": state,
+                "jurisdiction": authority_name, "department": "Roads & Engineering",
+                "active": True,
+            }
+            existing_area = areas.find_one({"pincode": pincode})
+            if existing_area:
+                areas.find_one_and_update({"pincode": pincode}, {"$set": area_record})
+            else:
+                areas.insert_one(area_record)
+
+        # Reassign the complete collection so old MongoDB records are migrated too.
+        authority_by_email = {email: (team_id, team_name, email) for team_id, team_name, email in AUTHORITY_ROUTING}
+        for area in areas.find(sort=[("pincode", 1)]):
+            district = area.get("district")
+            state = area.get("state")
+            team_id, team_name, team_email = next(
+                (
+                    authority_by_email[email]
+                    for email, regions in AUTHORITY_REGIONS.items()
+                    if regions is not None and (district in regions or state in regions)
+                ),
+                AUTHORITY_ROUTING[-1],
+            )
+            areas.find_one_and_update(
+                {"pincode": area["pincode"]},
+                {"$set": {
+                    "authority_id": team_id,
+                    "authority_name": team_name,
+                    "authority_email": team_email,
+                }},
+            )
         complaints = self.collection("complaints")
-        if not complaints.find_one({"complaint_id": "CMP-2026-00001"}):
+        for complaint in complaints.find():
+            complaint_area = areas.find_one({"pincode": complaint.get("pincode")})
+            if complaint_area:
+                complaints.find_one_and_update(
+                    {"complaint_id": complaint["complaint_id"]},
+                    {"$set": {
+                        "authority_id": complaint_area["authority_id"],
+                        "authority_name": complaint_area["authority_name"],
+                        "authority_email": complaint_area["authority_email"],
+                    }},
+                )
+        demo_area = areas.find_one({"pincode": "520010"})
+        demo_complaint = complaints.find_one({"complaint_id": "CMP-2026-00001"})
+        if demo_complaint is None:
             complaints.insert_one({
                 "complaint_id": "CMP-2026-00001", "reporter_phone": "+15557654321",
                 "citizen_name": "Demo Citizen", "complaint_type": "Pothole",
@@ -381,12 +430,21 @@ class MongoStore:
                 "latitude": 16.4978, "longitude": 80.6498,
                 "location_point": {"type": "Point", "coordinates": [80.6498, 16.4978]},
                 "severity_level": "HIGH", "estimated_depth_cm": 18.5,
-                "authority_id": "AUTH001", "authority_name": "Vijayawada Municipal Corporation",
-                "department": "Roads & Engineering", "authority_email": "roads.ward12@example.gov.in",
+                "authority_id": demo_area["authority_id"], "authority_name": demo_area["authority_name"],
+                "department": "Roads & Engineering", "authority_email": demo_area["authority_email"],
                 "status": "PENDING_VERIFICATION", "email_status": "Demo",
                 "duplicate_status": "New", "created_at": datetime.now(timezone.utc),
                 "updated_at": datetime.now(timezone.utc),
             })
+        else:
+            complaints.find_one_and_update(
+                {"complaint_id": "CMP-2026-00001"},
+                {"$set": {
+                    "authority_id": demo_area["authority_id"],
+                    "authority_name": demo_area["authority_name"],
+                    "authority_email": demo_area["authority_email"],
+                }},
+            )
         item = complaints.find_one({"complaint_id": "CMP-2026-00001"})
         return {"complaint_id": item["complaint_id"], "status": item["status"], "authority_email": item["authority_email"]}
 
