@@ -24,7 +24,10 @@ UrbanPulse AI is a multi-agent, vision-powered system that ingests citizen dashc
 
 **1. Clone the repository**
 ```bash
-git clone [https://github.com/maddulajayanth517-ux/HACKATHON.git](https://github.com/maddulajayanth517-ux/HACKATHON.git)
+wn
+**1. Clone the repository**
+```bash
+git clone https://github.com/maheshsanimella-18/HACKATHON.git
 cd HACKATHON
 ```
 
